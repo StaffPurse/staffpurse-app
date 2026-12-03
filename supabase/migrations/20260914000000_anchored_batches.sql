@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS anchored_batches (
     batch_date DATE PRIMARY KEY,
     root_hash TEXT NOT NULL,
     total_records INTEGER NOT NULL,
-    stellar_transaction_hash TEXT,
+    stellar_transaction_hash TEXT NOT NULL,
     anchored_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

@@ -1,0 +1,52 @@
+name: Scheduled BMONI sync
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Read BMONI and report, without writing to transaction_cache"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "0 3 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    name: Sync BMONI spend records
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check required secrets
+        id: guard
+        env:
+          BMONI_API_KEY: ${{ secrets.BMONI_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$BMONI_API_KEY" ] || [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Secrets are not configured. Skipping BMONI sync."
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Trigger sync-bmoni
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          BMONI_API_KEY: ${{ secrets.BMONI_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+        run: |
+          status=$(curl -sS -o /tmp/sync.json -w '%{http_code}' -X POST "$SUPABASE_URL/functions/v1/sync-bmoni" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -H "x-bmoni-key: $BMONI_API_KEY" \
+            -H "Content-Type: application/json" \
+            --data "{\"dry_run\": $DRY_RUN}")
+          echo "HTTP $status"
+          cat /tmp/sync.json
+          if [ "$status" -lt 200 ] || [ "$status" -ge 300 ]; then
+            exit 1
+          fi

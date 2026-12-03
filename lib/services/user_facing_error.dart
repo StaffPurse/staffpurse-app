@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:flutter/services.dart';
-import 'package:bmoni_embedded_sdk/bmoni_embedded_sdk.dart';
+
 
 import 'crash_log.dart';
 
@@ -40,18 +40,7 @@ String userFacingError(Object error, {String? fallback}) {
   }
 
   String message;
-  if (error is BmoniSignerException) {
-    switch (error.errorCode) {
-      case BmoniSignerErrorCode.pinInvalid:
-        message = 'The wallet PIN must be exactly 6 digits.';
-        break;
-      case BmoniSignerErrorCode.walletAlreadyExists:
-        message = 'A wallet already exists on this device. Try again in a moment.';
-        break;
-      default:
-        message = 'Secure signing failed on this device. Please try again.';
-    }
-  } else if (error is SocketException ||
+  if (error is SocketException ||
       error is http.ClientException ||
       raw.contains('Failed host lookup') ||
       raw.contains('Connection refused') ||

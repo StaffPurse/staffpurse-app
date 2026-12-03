@@ -1,7 +1,7 @@
 // ignore_for_file: deprecated_member_use, unused_import, avoid_print, use_build_context_synchronously, unnecessary_brace_in_string_interps
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:bkey_uikit/bkey_uikit.dart';
+
 import '../services/crash_log.dart';
 import 'auth_screen.dart';
 
@@ -57,7 +57,7 @@ class LandingScreen extends StatelessWidget {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: BMoniButton(
+                                                child: ElevatedButton(
                         onPressed: () async {
                           await Clipboard.setData(ClipboardData(text: content));
                           if (sheetContext.mounted) {
@@ -66,7 +66,7 @@ class LandingScreen extends StatelessWidget {
                             );
                           }
                         },
-                        text: 'Copy Log',
+                        child: const Text('Copy Log'),
                       ),
                     ),
                   ],
@@ -125,7 +125,7 @@ class LandingScreen extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               const Text(
-                'Issue capped virtual cards to your staff instantly, powered by BMONI.',
+                'Manage staff spending with Stellar testnet accounts.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 16,
@@ -133,7 +133,7 @@ class LandingScreen extends StatelessWidget {
                 ),
               ),
               const Spacer(flex: 3),
-              BMoniButton(
+              ElevatedButton(
                 onPressed: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(
@@ -141,7 +141,7 @@ class LandingScreen extends StatelessWidget {
                     ),
                   );
                 },
-                text: 'Create a new account',
+                child: const Text('Create a new account'),
               ),
               const SizedBox(height: 16),
               OutlinedButton(

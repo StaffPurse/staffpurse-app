@@ -13,7 +13,7 @@ type SupabaseClient = ReturnType<typeof createClient>;
 
 interface TransactionRow {
   id: string;
-  bmoni_transaction_id: string;
+  transaction_id: string;
   amount_ngn: number;
   occurred_at: string;
   merkle_proof: unknown;
@@ -124,7 +124,7 @@ serve(async (req) => {
 
   const { data, error: readError } = await supabase
     .from("transaction_cache")
-    .select("id, bmoni_transaction_id, amount_ngn, occurred_at, merkle_proof")
+    .select("id, bmoni_transaction_id, stellar_transaction_hash, amount_ngn, occurred_at, merkle_proof")
     .gte("occurred_at", dayStart.toISOString())
     .lt("occurred_at", dayEnd.toISOString())
     .order("occurred_at", { ascending: true });
@@ -136,7 +136,13 @@ serve(async (req) => {
     );
   }
 
-  const records = (data ?? []) as TransactionRow[];
+  const records = (data ?? []).map((row: any) => ({
+    id: row.id,
+    transaction_id: row.stellar_transaction_hash ?? row.bmoni_transaction_id,
+    amount_ngn: row.amount_ngn,
+    occurred_at: row.occurred_at,
+    merkle_proof: row.merkle_proof,
+  })) as TransactionRow[];
   if (records.length === 0) {
     return json({
       status: "skipped",

@@ -73,14 +73,14 @@ export async function runMerkleTests() {
 Deno.test('leaf payload normalises the amount and the timestamp', () => {
   const fromNumbers = recordLeafPayload({
     id: 'rec-1',
-    bmoni_transaction_id: 'tx-1',
+    transaction_id: 'tx-1',
     amount_ngn: 2500,
     occurred_at: '2026-09-08T14:22:10Z',
   });
 
   const fromStrings = recordLeafPayload({
     id: 'rec-1',
-    bmoni_transaction_id: 'tx-1',
+    transaction_id: 'tx-1',
     amount_ngn: '2500',
     occurred_at: '2026-09-08T15:22:10+01:00',
   });
@@ -92,7 +92,7 @@ Deno.test('leaf payload normalises the amount and the timestamp', () => {
 Deno.test('leaf hash changes when the amount changes', async () => {
   const base = {
     id: 'rec-1',
-    bmoni_transaction_id: 'tx-1',
+    transaction_id: 'tx-1',
     occurred_at: '2026-09-08T14:22:10Z',
   };
 
@@ -107,7 +107,7 @@ Deno.test('leaf payload rejects a non numeric amount', () => {
   assertThrows(() =>
     recordLeafPayload({
       id: 'rec-1',
-      bmoni_transaction_id: 'tx-1',
+      transaction_id: 'tx-1',
       amount_ngn: 'not-a-number',
       occurred_at: '2026-09-08T14:22:10Z',
     })

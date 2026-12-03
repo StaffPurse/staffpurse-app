@@ -44,6 +44,48 @@ function hexToUint8Array(hex: string): Uint8Array {
   return uint8;
 }
 
+export interface AnchoredRecordFields {
+  id: string;
+  bmoni_transaction_id: string;
+  amount_ngn: number | string;
+  occurred_at: string;
+}
+
+/**
+ * The exact string hashed for a spend record leaf.
+ *
+ * The dashboard recomputes this from the same stored row, so the format is
+ * fixed here: id, BMONI transaction id, the amount to two decimals, and the
+ * occurrence time as an ISO timestamp. Amounts arrive as BIGINT strings from
+ * Postgres and dates arrive in whatever offset they were stored with, so both
+ * are normalised before hashing.
+ */
+export function recordLeafPayload(record: AnchoredRecordFields): string {
+  const amount = Number(record.amount_ngn);
+  if (!Number.isFinite(amount)) {
+    throw new Error(`amount_ngn is not numeric for record ${record.id}`);
+  }
+
+  const occurredAt = new Date(record.occurred_at);
+  if (Number.isNaN(occurredAt.getTime())) {
+    throw new Error(`occurred_at is not a timestamp for record ${record.id}`);
+  }
+
+  return [
+    record.id,
+    record.bmoni_transaction_id,
+    amount.toFixed(2),
+    occurredAt.toISOString(),
+  ].join('|');
+}
+
+/**
+ * Hashes a spend record into its 32-byte leaf, as a lowercase hex string.
+ */
+export async function hashRecordLeaf(record: AnchoredRecordFields): Promise<string> {
+  return await sha256Hex(recordLeafPayload(record));
+}
+
 export class MerkleTree {
   private leaves: string[];
   private layers: string[][];

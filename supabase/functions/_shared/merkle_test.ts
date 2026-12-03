@@ -1,4 +1,10 @@
-import { MerkleTree, sha256Hex } from './merkle.ts';
+import {
+  assertNotEquals,
+  assertEquals,
+  assertThrows,
+} from 'https://deno.land/std@0.168.0/testing/asserts.ts';
+
+import { MerkleTree, hashRecordLeaf, recordLeafPayload, sha256Hex } from './merkle.ts';
 
 // Tests for Merkle Tree construction and proof verification
 export async function runMerkleTests() {
@@ -63,6 +69,50 @@ export async function runMerkleTests() {
 
   console.log('All Merkle tests passed cleanly!');
 }
+
+Deno.test('leaf payload normalises the amount and the timestamp', () => {
+  const fromNumbers = recordLeafPayload({
+    id: 'rec-1',
+    bmoni_transaction_id: 'tx-1',
+    amount_ngn: 2500,
+    occurred_at: '2026-09-08T14:22:10Z',
+  });
+
+  const fromStrings = recordLeafPayload({
+    id: 'rec-1',
+    bmoni_transaction_id: 'tx-1',
+    amount_ngn: '2500',
+    occurred_at: '2026-09-08T15:22:10+01:00',
+  });
+
+  assertEquals(fromNumbers, fromStrings);
+  assertEquals(fromNumbers, 'rec-1|tx-1|2500.00|2026-09-08T14:22:10.000Z');
+});
+
+Deno.test('leaf hash changes when the amount changes', async () => {
+  const base = {
+    id: 'rec-1',
+    bmoni_transaction_id: 'tx-1',
+    occurred_at: '2026-09-08T14:22:10Z',
+  };
+
+  const first = await hashRecordLeaf({ ...base, amount_ngn: 2500 });
+  const second = await hashRecordLeaf({ ...base, amount_ngn: 2501 });
+
+  assertEquals(first.length, 64);
+  assertNotEquals(first, second);
+});
+
+Deno.test('leaf payload rejects a non numeric amount', () => {
+  assertThrows(() =>
+    recordLeafPayload({
+      id: 'rec-1',
+      bmoni_transaction_id: 'tx-1',
+      amount_ngn: 'not-a-number',
+      occurred_at: '2026-09-08T14:22:10Z',
+    })
+  );
+});
 
 // Support executing directly with node/deno
 if (typeof Deno !== 'undefined') {

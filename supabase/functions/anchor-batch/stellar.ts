@@ -6,6 +6,9 @@ const NETWORK_PASSPHRASES: Record<string, string> = {
   FUTURENET: StellarSdk.Networks.FUTURENET,
 };
 
+// These are the names set on the StaffPurse project: ANCHOR_CONTRACT_ID and
+// STELLAR_SERVICE_SECRET_KEY. Reading SOROBAN_* here starts the function with
+// those variables unset, which fails on the first anchoring call.
 function requiredEnv(name: string): string {
   const value = Deno.env.get(name);
   if (!value) {
@@ -54,7 +57,7 @@ function rootBytes(merkleRoot: string): Uint8Array {
  */
 export async function readAnchoredRoot(batchDate: string): Promise<string | null> {
   const server = new StellarSdk.rpc.Server(rpcUrl());
-  const contract = new StellarSdk.Contract(requiredEnv("SOROBAN_CONTRACT_ID"));
+  const contract = new StellarSdk.Contract(requiredEnv("ANCHOR_CONTRACT_ID"));
 
   const source = new StellarSdk.Account(StellarSdk.Keypair.random().publicKey(), "0");
   const tx = new StellarSdk.TransactionBuilder(source, {
@@ -90,8 +93,8 @@ export async function readAnchoredRoot(batchDate: string): Promise<string | null
  * once the network has confirmed it.
  */
 export async function submitAnchorRoot(merkleRoot: string, batchDate: string): Promise<string> {
-  const keypair = StellarSdk.Keypair.fromSecret(requiredEnv("SOROBAN_SERVICE_SECRET_KEY"));
-  const contract = new StellarSdk.Contract(requiredEnv("SOROBAN_CONTRACT_ID"));
+  const keypair = StellarSdk.Keypair.fromSecret(requiredEnv("STELLAR_SERVICE_SECRET_KEY"));
+  const contract = new StellarSdk.Contract(requiredEnv("ANCHOR_CONTRACT_ID"));
   const server = new StellarSdk.rpc.Server(rpcUrl());
 
   const sourceAccount = await server.getAccount(keypair.publicKey());

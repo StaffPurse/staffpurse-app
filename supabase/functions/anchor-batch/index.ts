@@ -74,22 +74,22 @@ async function storeBatch(
 ): Promise<void> {
   const row: Record<string, unknown> = {
     batch_date: batchDate,
-    merkle_root: merkleRoot,
-    record_count: recordCount,
+    root_hash: merkleRoot,
+    total_records: recordCount,
   };
 
   // A re-run for an already anchored date has no new transaction hash, and
   // overwriting the stored one with null would lose the anchor receipt.
   if (transactionHash) {
-    row.transaction_hash = transactionHash;
+    row.stellar_transaction_hash = transactionHash;
   }
 
   const { error } = await supabase
-    .from("batch_anchor")
+    .from("anchored_batches")
     .upsert(row, { onConflict: "batch_date" });
 
   if (error) {
-    throw new Error(`recording batch_anchor for ${batchDate} failed: ${error.message}`);
+    throw new Error(`recording anchored_batches for ${batchDate} failed: ${error.message}`);
   }
 }
 

@@ -3,11 +3,8 @@ import 'fund_wallet_screen.dart';
 import '../services/stellar_service.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:bkey_uikit/bkey_uikit.dart';
-// import 'package:bmoni_embedded_wallets_cards/bmoni_embedded_wallets_cards.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shimmer/shimmer.dart';
-import 'package:http/http.dart' as http;
 import 'dart:convert';
 import '../env.dart';
 
@@ -28,12 +25,12 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   final _supabase = Supabase.instance.client;
   final _cardService = CardService();
-  
+  final _stellar = StellarService();
+
   Map<String, dynamic>? _business;
   List<dynamic> _staffCards = [];
-  List<EmbeddedWalletTransaction> _transactions = [];
+  List<Map<String, dynamic>> _transactions = [];
   bool _isLoading = true;
-  bool _isProvisioning = false;
   double _walletBalance = 0.0;
 
   @override
@@ -42,41 +39,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _fetchData();
   }
 
-    Future<void> _pollProvisioning(String userId) async {
-    // Cap at ~90 seconds (30 x 3s) so a stuck provisioning state can't poll
-    // forever and drain the battery.
-    var attempts = 0;
-    while (_isProvisioning && mounted && attempts < 30) {
-      attempts++;
-      await Future.delayed(const Duration(seconds: 3));
-      if (!mounted) return;
-      try {
-        final status = await BmoniApi.getOnboardingStatus(userId: userId);
-        if (status['status']?['hasLocalWallet'] == true) {
-          setState(() {
-            _isProvisioning = false;
-          });
-          break;
-        }
-      } catch (e) {
-        // keep polling
-      }
-    }
-    // Give up after the cap so the staff list unblocks and cards stay tappable.
-    if (mounted && _isProvisioning) {
-      setState(() => _isProvisioning = false);
-    }
-  }
-
   Future<void> _confirmDeleteAccount() async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete this account?'),
         content: const Text(
-          'This removes your business, staff cards and this device\u2019s wallet, '
+          'This removes your business, staff accounts and this device\u2019s data, '
           'and signs you out. Your login email stays registered \u2014 sign back in '
-          'anytime to start fresh. A BMONI account can be undone within 90 days.',
+          'anytime to start fresh.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
@@ -112,123 +83,70 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _fetchData() async {
-
     try {
       final businessRes = await _supabase.from('business')
           .select()
           .eq('owner_id', _supabase.auth.currentUser!.id)
           .maybeSingle();
-      
+
       if (businessRes != null) {
         final staffRes = await _supabase.from('staff_member')
             .select('*, card_assignment(*)')
             .eq('business_id', businessRes['id'])
             .eq('status', 'active');
 
-        final ownerUserId = businessRes['owner_bmoni_user_id'];
-        final walletId = businessRes['owner_wallet_id'];
+        final stellarPublicKey = businessRes['owner_stellar_public_key'];
 
-                // 3. Check if wallet is still provisioning
-        try {
-          final status = await BmoniApi.getOnboardingStatus(userId: ownerUserId);
-          if (status['status']?['hasLocalWallet'] != true) {
-            _isProvisioning = true;
-            _pollProvisioning(ownerUserId);
-          } else {
-            _isProvisioning = false;
-          }
-        } catch (e) {
-          // ignore
-        }
-        
-        // 3a. ORPHAN RECONCILIATION: Sync any rogue cards from BMONI directly
-        try {
-          final liveCardsUrl = Uri.parse('${Env.bmoniBaseUrl}/users/$ownerUserId/smart-wallets/$walletId/cards');
-          final liveCardsRes = await http.get(liveCardsUrl, headers: {
-            "Content-Type": "application/json",
-            "x-api-key": Env.bmoniApiKey,
-          });
-          
-          if (liveCardsRes.statusCode >= 200 && liveCardsRes.statusCode < 300) {
-            final liveCards = jsonDecode(liveCardsRes.body) as List<dynamic>;
-            
-            for (final liveCard in liveCards) {
-              final bmoniId = liveCard['id'];
-              // Check if we have this card in our local state
-              bool existsLocally = staffRes.any((staff) {
-                final cards = staff['card_assignment'] as List<dynamic>? ?? [];
-                return cards.any((c) => c['bmoni_card_id'] == bmoniId);
-              });
-
-              if (!existsLocally) {
-                // Orphan found! We would ideally assign it back to the right staff, but since 
-                // BMONI doesn't know "staff", we might not know who it belongs to.
-                // For the hackathon MVP, we just silently log it.
-                print("Orphaned card found in BMONI: $bmoniId");
-              }
-            }
-          }
-        } catch (e) {
-          // ignore reconciliation errors
-        }
-
-        // 3b. Sync transactions for all active cards in the background
+        // Sync transactions for all active accounts in the background
         for (final staff in staffRes) {
           final cards = staff['card_assignment'] as List<dynamic>? ?? [];
           if (cards.isNotEmpty) {
             final card = cards.first;
-            _cardService.syncTransactions(
-              ownerUserId: ownerUserId,
-              cardAssignmentId: card['id'],
-              bmoniCardId: card['bmoni_card_id'],
-            ).catchError((_) {}); 
+            final stellarAccountId = card['stellar_account_id'];
+            if (stellarAccountId != null) {
+              _cardService.syncTransactions(
+                cardAssignmentId: card['id'],
+                stellarPublicKey: stellarAccountId,
+              ).catchError((_) {});
+            }
           }
         }
 
-        // Transactions are nice-to-have: a failure here (join error, schema
-        // drift) must not blank out the whole dashboard.
-        List<EmbeddedWalletTransaction> mappedTxs = [];
+        // Fetch transactions
+        List<Map<String, dynamic>> mappedTxs = [];
         try {
           final txRes = await _supabase.from('transaction_cache')
               .select('*, card_assignment!inner(staff_member!inner(name))')
               .order('occurred_at', ascending: false)
               .limit(20);
 
-          mappedTxs = txRes.map((tx) {
+          mappedTxs = (txRes as List).map((tx) {
             final koboAmount = tx['amount_ngn'] as int? ?? 0;
             final isDebit = koboAmount < 0;
             final majorAmount = (koboAmount.abs() / 100).toStringAsFixed(2);
             final staffName = tx['card_assignment']['staff_member']['name'];
 
-            return EmbeddedWalletTransaction(
-              id: tx['id'],
-              direction: isDebit
-                  ? EmbeddedTransactionDirection.outgoing
-                  : EmbeddedTransactionDirection.incoming,
-              delta: isDebit ? 'debit' : 'credit',
-              amount: majorAmount,
-              status: EmbeddedWalletTransactionStatus.completed,
-              description: tx['description'] ?? 'Card Spend',
-              title: staffName,
-              createdAt: tx['occurred_at'],
-              currency: 'NGN',
-            );
+            return {
+              'id': tx['id'],
+              'staffName': staffName,
+              'amount': majorAmount,
+              'isDebit': isDebit,
+              'description': tx['description'] ?? 'Stellar Payment',
+              'occurred_at': tx['occurred_at'],
+            };
           }).toList();
         } catch (e) {
           debugPrint('Transaction sync failed: $e');
         }
 
+        // Fetch wallet balance
         double fetchedBalance = 0.0;
-        try {
-          final balances = await BmoniApi.getBalances(userId: ownerUserId);
-          for (var b in balances) {
-            final currency = (b['currency'] ?? '').toString();
-            if (currency == 'CNGN' || currency == 'NGN') {
-              fetchedBalance = double.tryParse(b['availableBalance']?.toString() ?? b['balance']?.toString() ?? b['amount']?.toString() ?? '0') ?? 0.0;
-            }
+        if (stellarPublicKey != null) {
+          try {
+            fetchedBalance = await _stellar.getBalance(stellarPublicKey);
+          } catch (e) {
+            print('Error fetching balance: $e');
           }
-        } catch (e) {
-          print('Error fetching balances: $e');
         }
 
         if (mounted) {
@@ -265,8 +183,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
               Container(height: 20, width: 100, color: Colors.white),
               const SizedBox(height: 16),
               Container(height: 80, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8))),
-              const SizedBox(height: 12),
-              Container(height: 80, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8))),
             ],
           ),
         ),
@@ -296,7 +212,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
                 const SizedBox(height: 16),
                 const Text(
-                  "It looks like you haven't completed onboarding or the sandbox pre-warm script hasn't run.",
+                  "It looks like you haven't completed onboarding.",
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.grey),
                 ),
@@ -315,13 +231,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       );
     }
 
-    final wallet = EmbeddedWallet(
-      walletId: _business!['owner_wallet_id'],
-      walletIndex: 0,
-      name: _business!['name'],
-      currency: 'NGN',
-      balance: _walletBalance,
-    );
+    final stellarPublicKey = _business!['owner_stellar_public_key'];
 
     return Scaffold(
       appBar: AppBar(
@@ -340,8 +250,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'Refresh',
-            // Silent refresh: keep the current content on screen while
-            // fetching instead of flashing the full shimmer again.
             onPressed: _fetchData,
           ),
           IconButton(
@@ -373,11 +281,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('Main Business Wallet', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const Text('Main Wallet (Stellar)', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 16),
-            EmbeddedWalletCard(wallet: wallet),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Balance: ${_walletBalance.toStringAsFixed(2)} XLM', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 8),
+                    Text('Account: ${stellarPublicKey ?? 'N/A'}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                  ],
+                ),
+              ),
+            ),
             const SizedBox(height: 32),
-            const Text('Staff Cards', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const Text('Staff Accounts', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 16),
 
             if (_staffCards.isEmpty)
@@ -398,38 +318,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
             else
               ..._staffCards.map((staff) {
                 final cards = staff['card_assignment'] as List<dynamic>? ?? [];
-                final hasCard = cards.isNotEmpty;
-                final card = hasCard ? cards.first : null;
+                final hasAccount = cards.isNotEmpty;
+                final account = hasAccount ? cards.first : null;
 
                 return Card(
                   margin: const EdgeInsets.only(bottom: 12),
                   child: ListTile(
                     title: Text(staff['name']),
-                    subtitle: Text(hasCard ? 'Card: ${card['status'].toString().toUpperCase()}' : 'No card issued'),
-                    trailing: hasCard 
+                    subtitle: Text(hasAccount ? 'Status: ${account['status'].toString().toUpperCase()}' : 'No account created'),
+                    trailing: hasAccount
                       ? const Icon(Icons.settings)
-                      : (_isProvisioning && !hasCard) ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.add_card),
+                      : const Icon(Icons.add_card),
                     onTap: () {
-                      if (_isProvisioning && !hasCard) return;
-                      if (hasCard) {
+                      if (hasAccount) {
                         Navigator.push(context, MaterialPageRoute(
                           builder: (_) => CardManagementScreen(
-                            ownerUserId: _business!['owner_bmoni_user_id'],
-                            bmoniCardId: card['bmoni_card_id'],
                             staffId: staff['id'],
-                            cardAssignmentId: card['id'],
-                            currentDailyLimit: (card['daily_limit_ngn'] ?? 0) / 100, 
-                            currentTxLimit: (card['per_transaction_limit_ngn'] ?? 0) / 100,
-                            currentStatus: card['status'],
-                            walletBalance: wallet.balance,
+                            cardAssignmentId: account['id'],
+                            currentStatus: account['status'],
                           ),
                         )).then((_) => _fetchData());
                       } else {
                         Navigator.push(context, MaterialPageRoute(
                           builder: (_) => CardIssuanceScreen(
                             businessId: _business!['id'],
-                            ownerUserId: _business!['owner_bmoni_user_id'],
-                            ownerWalletId: _business!['owner_wallet_id'],
+                            staffName: staff['name'],
                           ),
                         )).then((_) => _fetchData());
                       }
@@ -439,141 +352,43 @@ class _DashboardScreenState extends State<DashboardScreen> {
               }),
 
             const SizedBox(height: 16),
-            BMoniButton(
+            ElevatedButton(
               onPressed: () {
                 Navigator.push(context, MaterialPageRoute(
                   builder: (_) => CardIssuanceScreen(
                     businessId: _business!['id'],
-                    ownerUserId: _business!['owner_bmoni_user_id'],
-                    ownerWalletId: _business!['owner_wallet_id'],
+                    staffName: '',
                   ),
                 )).then((_) => _fetchData());
               },
-              text: 'Add Staff Member',
-              variant: BMoniButtonVariant.secondary,
+              child: const Text('Add Staff Member'),
             ),
-            
+
             const SizedBox(height: 32),
-             EmbeddedWalletTransactionsSection(
-               title: "Recent Staff Spending",
-               emptyState: const Text("No recent transactions"),
-               transactions: _transactions,
-               itemBuilder: (context, tx) {
-                 final isDebit = tx.direction == EmbeddedTransactionDirection.outgoing;
-                 return ListTile(
-                   leading: const CircleAvatar(child: Icon(Icons.payment)),
-                   title: Text(tx.title ?? 'Spend'),
-                   subtitle: Text(tx.description ?? ''),
-                   trailing: Text(
-                     '${isDebit ? '-' : '+'}₦${tx.amount}',
-                     style: TextStyle(
-                       color: isDebit ? Colors.red : Colors.green,
-                       fontWeight: FontWeight.bold,
-                     ),
-                   ),
-                   onTap: () => _showTransactionDetails(context, tx),
-                 );
-               },
-             ),
-           ],
-         ),
-       ),
-     );
-   }
+            const Text('Recent Staff Spending', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 16),
 
-  void _showTransactionDetails(BuildContext context, EmbeddedWalletTransaction tx) {
-    final isDebit = tx.direction == EmbeddedTransactionDirection.outgoing;
-    final txRef = tx.id.isNotEmpty ? tx.id : 'tx_pending';
-    final verificationUrl = Uri.parse('https://verify.staffpurse.com?tx=$txRef');
-
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) {
-        return Padding(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    tx.title ?? 'Transaction Details',
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.pop(ctx),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Text(
-                '${isDebit ? '-' : '+'}₦${tx.amount}',
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  color: isDebit ? Colors.red : Colors.green,
-                ),
-              ),
-              if (tx.description != null && tx.description!.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text(
-                  tx.description!,
-                  style: const TextStyle(color: Colors.grey),
-                ),
-              ],
-              const SizedBox(height: 16),
-              const Divider(),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  const Icon(Icons.verified_user_outlined, size: 20, color: Colors.blueAccent),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Reference: ${txRef.length > 16 ? "${txRef.substring(0, 16)}..." : txRef}',
-                    style: const TextStyle(fontSize: 13, color: Colors.black87),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: () async {
-                    if (await canLaunchUrl(verificationUrl)) {
-                      await launchUrl(verificationUrl, mode: LaunchMode.externalApplication);
-                    } else {
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Could not open verification link')),
-                        );
-                      }
-                    }
-                  },
-                  icon: const Icon(Icons.open_in_new, size: 18),
-                  label: const Text('Verify on Stellar (Soroban)'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.blueAccent,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
+            if (_transactions.isEmpty)
+              const Text('No recent transactions', style: TextStyle(color: Colors.grey))
+            else
+              ..._transactions.map((tx) {
+                final isDebit = tx['isDebit'] as bool;
+                return ListTile(
+                  leading: const CircleAvatar(child: Icon(Icons.payment)),
+                  title: Text(tx['staffName'] ?? 'Spend'),
+                  subtitle: Text(tx['description'] ?? ''),
+                  trailing: Text(
+                    '${isDebit ? '-' : '+'}\u20A6${tx['amount']}',
+                    style: TextStyle(
+                      color: isDebit ? Colors.red : Colors.green,
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-          ),
-        );
-      },
+                );
+              }),
+          ],
+        ),
+      ),
     );
   }
 }
-
-

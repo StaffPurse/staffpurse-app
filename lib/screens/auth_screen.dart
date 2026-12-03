@@ -1,6 +1,6 @@
 // ignore_for_file: deprecated_member_use, unused_import, avoid_print, use_build_context_synchronously, unnecessary_brace_in_string_interps
 import 'package:flutter/material.dart';
-import 'package:bkey_uikit/bkey_uikit.dart';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/user_facing_error.dart';
 import 'onboarding_screen.dart';
@@ -69,7 +69,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
     if (!mounted) return;
 
-    if (res != null && res['owner_wallet_id'] != 'PENDING_DEVICE_PROVISIONING') {
+          if (res != null && res['owner_stellar_public_key'] != null) {
       Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const DashboardScreen()));
     } else {
       Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const OnboardingScreen()));
@@ -88,9 +88,9 @@ class _AuthScreenState extends State<AuthScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              BMoniTextFormField(
+              TextFormField(
                 controller: _emailCtrl,
-                label: 'Email',
+                decoration: const InputDecoration(labelText: 'Email'),
                 keyboardType: TextInputType.emailAddress,
                 validator: (v) {
                   if (v == null || v.trim().isEmpty) return 'Email is required';
@@ -99,14 +99,16 @@ class _AuthScreenState extends State<AuthScreen> {
                 },
               ),
               const SizedBox(height: 16),
-              BMoniTextFormField(
+              TextFormField(
                 controller: _passwordCtrl,
-                label: 'Password',
-                obscureText: _obscurePassword,
-                suffixIcon: IconButton(
-                  icon: Icon(_obscurePassword ? Icons.visibility : Icons.visibility_off),
-                  onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                decoration: InputDecoration(
+                  labelText: 'Password',
+                  suffixIcon: IconButton(
+                    icon: Icon(_obscurePassword ? Icons.visibility : Icons.visibility_off),
+                    onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                  ),
                 ),
+                obscureText: _obscurePassword,
                 validator: (v) {
                   if (v == null || v.isEmpty) return 'Password is required';
                   if (v.length < 6) return 'Password must be at least 6 characters';
@@ -114,10 +116,11 @@ class _AuthScreenState extends State<AuthScreen> {
                 },
               ),
               const SizedBox(height: 32),
-            BMoniButton(
-              onPressed: _submit,
-              text: _isLogin ? 'Login' : 'Sign Up',
-              isLoading: _isLoading,
+            ElevatedButton(
+              onPressed: _isLoading ? null : _submit,
+              child: _isLoading
+                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                  : Text(_isLogin ? 'Login' : 'Sign Up'),
             ),
             TextButton(
               onPressed: () => setState(() => _isLogin = !_isLogin),

@@ -1,9 +1,8 @@
 // ignore_for_file: deprecated_member_use, unused_import, avoid_print, use_build_context_synchronously, unnecessary_brace_in_string_interps
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:bkey_uikit/bkey_uikit.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../services/bmoni_api.dart';
+import '../services/stellar_service.dart';
 import '../services/user_facing_error.dart';
 
 class FundWalletScreen extends StatefulWidget {
@@ -16,31 +15,37 @@ class FundWalletScreen extends StatefulWidget {
 class _FundWalletScreenState extends State<FundWalletScreen> {
   bool _isLoading = true;
   String? _errorMessage;
-  Map<String, dynamic>? _depositAccount;
+  String? _stellarPublicKey;
+  double _balance = 0.0;
+
+  final _stellar = StellarService();
 
   @override
   void initState() {
     super.initState();
-    _fetchDepositAccount();
+    _fetchAccount();
   }
 
-  Future<void> _fetchDepositAccount() async {
+  Future<void> _fetchAccount() async {
     try {
       final user = Supabase.instance.client.auth.currentUser;
       if (user == null) throw Exception('Not logged in');
 
       final business = await Supabase.instance.client
           .from('business')
-          .select('owner_bmoni_user_id')
+          .select('owner_stellar_public_key')
           .eq('owner_id', user.id)
           .single();
 
-      final bmoniUserId = business['owner_bmoni_user_id'];
-      
-      final account = await BmoniApi.getDepositAccount(userId: bmoniUserId);
+      final publicKey = business['owner_stellar_public_key'] as String?;
+      if (publicKey == null) throw Exception('No Stellar account found');
+
+      final balance = await _stellar.getBalance(publicKey);
+
       if (mounted) {
         setState(() {
-          _depositAccount = account;
+          _stellarPublicKey = publicKey;
+          _balance = balance;
           _isLoading = false;
         });
       }
@@ -51,6 +56,27 @@ class _FundWalletScreenState extends State<FundWalletScreen> {
           _isLoading = false;
         });
       }
+    }
+  }
+
+  Future<void> _fundViaFriendbot() async {
+    if (_stellarPublicKey == null) return;
+    try {
+      final success = await _stellar.fundAccount(_stellarPublicKey!);
+      if (success) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Account funded via Friendbot!')),
+        );
+        await _fetchAccount();
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Friendbot funding failed')),
+        );
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(userFacingError(e))),
+      );
     }
   }
 
@@ -83,109 +109,44 @@ class _FundWalletScreenState extends State<FundWalletScreen> {
   }
 
   Widget _buildAccountDetails() {
-    final bankName = _depositAccount?['bankName'] ?? 'Providus Bank (BMONI)';
-    final accountNumber = _depositAccount?['accountNumber'] ?? 'N/A';
-    final accountName = _depositAccount?['accountName'] ?? 'StaffPurse Wallet';
-
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Icon(Icons.account_balance, size: 64, color: Colors.deepPurple),
+          const Icon(Icons.account_balance_wallet, size: 64, color: Colors.deepPurple),
           const SizedBox(height: 16),
           const Text(
-            'Transfer to Virtual Account',
+            'Stellar Testnet Wallet',
             style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Send NGN to this dedicated bank account to automatically fund your StaffPurse Smart Wallet.',
-            style: TextStyle(fontSize: 14, color: Colors.grey),
+          Text(
+            'Balance: ${_balance.toStringAsFixed(2)} XLM',
+            style: const TextStyle(fontSize: 18, color: Colors.grey),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 32),
 
-          if (BmoniApi.isSandbox) _buildSandboxNotice(),
+          _buildDetailRow('Stellar Public Key', _stellarPublicKey ?? 'N/A', isCopyable: true),
 
-          _buildDetailRow('Bank Name', bankName),
-          const SizedBox(height: 16),
-          _buildDetailRow('Account Number', accountNumber, isCopyable: true),
-          const SizedBox(height: 16),
-          _buildDetailRow('Account Name', accountName),
-          
-          const SizedBox(height: 48),
-          if (BmoniApi.isSandbox)
-            const Text(
-              'Your dashboard balance updates automatically once the test credit lands.',
-              style: TextStyle(fontSize: 12, color: Colors.grey, fontStyle: FontStyle.italic),
-              textAlign: TextAlign.center,
-            )
-          else
-            const Text(
-              'Note: Transfers may take up to 5 minutes to reflect in your dashboard balance.',
-              style: TextStyle(fontSize: 12, color: Colors.grey, fontStyle: FontStyle.italic),
-              textAlign: TextAlign.center,
+          const SizedBox(height: 32),
+
+          ElevatedButton.icon(
+            onPressed: _fundViaFriendbot,
+            icon: const Icon(Icons.add),
+            label: const Text('Fund via Friendbot (Testnet)'),
+            style: ElevatedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 14),
             ),
-        ],
-      ),
-    );
-  }
+          ),
 
-  Widget _buildSandboxNotice() {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 24),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.amber.shade50,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.amber.shade400),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            children: [
-              Icon(Icons.science_outlined, color: Colors.amber, size: 20),
-              SizedBox(width: 8),
-              Text(
-                'Sandbox wallet — funded by request',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 16),
           const Text(
-            'This is a sandbox account, so real bank transfers never arrive and the wallet starts empty. '
-            'To fund it, request BMONI test tokens (\u20A61,000 + \$10) — they credit the wallet manually after you ask.',
-            style: TextStyle(fontSize: 13, height: 1.4),
-          ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'bkey.mintlify.app/request-test-tokens',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: Colors.deepPurple,
-                    decoration: TextDecoration.underline,
-                  ),
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.copy, size: 18, color: Colors.deepPurple),
-                tooltip: 'Copy request link',
-                onPressed: () => _copyToClipboard(
-                    'https://bkey.mintlify.app/request-test-tokens', 'Request link'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Request with the phone number you used to sign up. Credits usually land within one business day.',
-            style: TextStyle(fontSize: 12, color: Colors.grey),
+            'Friendbot provides free testnet XLM for development and testing.',
+            style: TextStyle(fontSize: 12, color: Colors.grey, fontStyle: FontStyle.italic),
+            textAlign: TextAlign.center,
           ),
         ],
       ),
@@ -209,7 +170,7 @@ class _FundWalletScreenState extends State<FundWalletScreen> {
               children: [
                 Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
                 const SizedBox(height: 4),
-                Text(value, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                Text(value, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
               ],
             ),
           ),

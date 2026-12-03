@@ -4,7 +4,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:bmoni_embedded_sdk/bmoni_embedded_sdk.dart';
+
 
 import 'env.dart';
 import 'services/crash_log.dart';
@@ -39,7 +39,7 @@ void main() async {
     anonKey: Env.supabaseAnonKey,
   );
 
-  BmoniEmbeddedSdk.initialize(pinLength: 6, requirePin: true);
+
 
   runApp(
     const ProviderScope(
@@ -100,7 +100,7 @@ class _InitialRouterState extends State<InitialRouter> {
 
     if (!mounted) return;
 
-    if (res != null && res['owner_wallet_id'] != 'PENDING_DEVICE_PROVISIONING') {
+    if (res != null && res['owner_stellar_public_key'] != null) {
       Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const DashboardScreen()));
     } else {
       Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => const OnboardingScreen()));

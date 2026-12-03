@@ -1,7 +1,6 @@
 // ignore_for_file: deprecated_member_use, unused_import, avoid_print, use_build_context_synchronously, unnecessary_brace_in_string_interps
 import 'landing_screen.dart';
 import 'package:flutter/material.dart';
-import 'package:bkey_uikit/bkey_uikit.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/onboarding_service.dart';
 import '../services/account_service.dart';
@@ -18,13 +17,12 @@ class OnboardingScreen extends StatefulWidget {
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
   final _formKey = GlobalKey<FormState>();
-  
+
   final _firstNameCtrl = TextEditingController();
   final _lastNameCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController(text: '+234');
   final _businessNameCtrl = TextEditingController();
-  final _pinCtrl = TextEditingController();
 
   bool _isLoading = false;
   String? _errorMessage;
@@ -38,17 +36,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
   }
 
-  /// Lets a user stuck with a burned email/phone (orphaned BMONI user) wipe
-  /// the account cleanly and start over instead of being blocked forever.
   Future<void> _confirmDeleteAccount() async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete this account?'),
         content: const Text(
-          'This removes your business, staff cards and this device\u2019s wallet, '
+          'This removes your business and this device\u2019s data, '
           'and signs you out. Your login email stays registered \u2014 sign back in '
-          'anytime to start fresh. A BMONI account can be undone within 90 days.',
+          'anytime to start fresh.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
@@ -90,7 +86,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -98,25 +94,26 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
     try {
       final service = OnboardingService();
-      final res = await service.setupProfileAndWallet(
+      await service.setupProfileAndWallet(
         firstName: _firstNameCtrl.text,
         lastName: _lastNameCtrl.text,
         email: _emailCtrl.text,
         phoneNumber: _phoneCtrl.text.replaceAll(' ', ''),
         businessName: _businessNameCtrl.text,
-        pin: _pinCtrl.text,
       );
-      
+
       if (mounted) {
         Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => KycScreen(bmoniUserId: res['bmoniUserId']!)),
+          MaterialPageRoute(builder: (_) => const KycScreen()),
         );
       }
     } catch (e) {
       setState(() => _errorMessage = userFacingError(e));
     } finally {
       if (mounted) {
-        setState(() => _isLoading = false);
+        setState(() {
+          _isLoading = false;
+        });
       }
     }
   }
@@ -124,7 +121,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-            appBar: AppBar(
+      appBar: AppBar(
         title: const Text('Setup Profile'),
         actions: [
           IconButton(
@@ -133,7 +130,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             onPressed: () async {
               await Supabase.instance.client.auth.signOut();
               if (mounted) {
-                // Return to AuthScreen/LandingScreen cleanly
                 Navigator.of(context).pushAndRemoveUntil(
                   MaterialPageRoute(builder: (_) => const LandingScreen()),
                   (route) => false,
@@ -143,7 +139,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           )
         ],
       ),
-
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(24.0),
         child: Form(
@@ -153,24 +148,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             children: [
               if (_errorMessage != null)
                 ErrorBanner(message: _errorMessage!),
-                
+
               const Text('Personal Details', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
               const SizedBox(height: 16),
-              BMoniTextFormField(
+              TextFormField(
                 controller: _firstNameCtrl,
-                label: 'First Name',
+                decoration: const InputDecoration(labelText: 'First Name'),
                 validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
               ),
               const SizedBox(height: 16),
-              BMoniTextFormField(
+              TextFormField(
                 controller: _lastNameCtrl,
-                label: 'Last Name',
+                decoration: const InputDecoration(labelText: 'Last Name'),
                 validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
               ),
               const SizedBox(height: 16),
-              BMoniTextFormField(
+              TextFormField(
                 controller: _emailCtrl,
-                label: 'Email',
+                decoration: const InputDecoration(labelText: 'Email'),
                 validator: (v) {
                   if (v == null || v.trim().isEmpty) return 'Required';
                   if (!v.contains('@')) return 'Enter a valid email';
@@ -178,11 +173,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 },
               ),
               const SizedBox(height: 16),
-              BMoniTextFormField(
+              TextFormField(
                 controller: _phoneCtrl,
-                label: 'Phone',
+                decoration: const InputDecoration(labelText: 'Phone'),
                 keyboardType: TextInputType.phone,
-                helperText: 'Start with +234 (e.g. +2348012345678)',
                 validator: (v) {
                   final t = (v ?? '').replaceAll(' ', '');
                   if (t.isEmpty) return 'Phone number is required';
@@ -193,35 +187,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 },
               ),
               const SizedBox(height: 32),
-              
+
               const Text('Business Details', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
               const SizedBox(height: 16),
-              BMoniTextFormField(
+              TextFormField(
                 controller: _businessNameCtrl,
-                label: 'Business Name',
+                decoration: const InputDecoration(labelText: 'Business Name'),
                 validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
               ),
-              const SizedBox(height: 16),
-              BMoniTextFormField(
-                controller: _pinCtrl,
-                label: 'Wallet PIN (6 digits)',
-                obscureText: true,
-                keyboardType: TextInputType.number,
-                validator: (v) {
-                  if (v == null || v.trim().isEmpty) return 'Required';
-                  if (v.length != 6 || int.tryParse(v) == null) {
-                    return 'PIN must be exactly 6 digits';
-                  }
-                  return null;
-                },
-              ),
               const SizedBox(height: 32),
-              
+
               _isLoading
                 ? const Center(child: CircularProgressIndicator())
-                : BMoniButton(
+                : ElevatedButton(
                     onPressed: _submit,
-                    text: 'Create Wallet',
+                    child: const Text('Create Wallet'),
                   ),
               const SizedBox(height: 16),
               TextButton(

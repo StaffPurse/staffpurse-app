@@ -1,10 +1,16 @@
 name: Auto-Add to Project
+
 on:
   issues:
     types:
-      - opened
+      - labeled
+
 jobs:
   add:
+    # Only issues that are actually part of a wave belong on the project board.
+    # Adding every opened issue is what filled the board with auto-generated
+    # tickets against build artifacts.
+    if: github.event.label.name == 'wave-1' || github.event.label.name == 'wave-2'
     runs-on: ubuntu-latest
     steps:
       - name: Add Issue to Project

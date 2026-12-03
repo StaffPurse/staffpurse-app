@@ -23,7 +23,7 @@ A spend control platform for Nigeria's informal micro-businesses allowing instan
 
 ## 🏗 Architecture
 
-The **Flutter client** enforces self-custody via secure hardware-enclaves for EIP-191 signing. The backend uses **Supabase (PostgreSQL)** for off-chain record keeping, while **Deno Edge Functions** execute daily cron jobs to build Merkle trees and submit them to the Soroban RPC.
+The **Flutter client** keeps custody of the wallet key on the device: signing runs inside BMONI's embedded SDK (`bmoni_embedded_sdk`), which signs with EIP-191 over the device secure enclave, and this repository does not reimplement it. The backend uses **Supabase (PostgreSQL)** for off-chain record keeping, while **Deno Edge Functions** execute the daily cron job that hashes the day's records into a Merkle tree and submits its root to the Soroban RPC.
 
 ## 🚀 Quick Start
 
@@ -35,6 +35,16 @@ flutter run
 # 2. Run the Backend Edge Functions locally
 supabase start
 supabase functions serve
+```
+
+## 🧪 Tests
+
+```bash
+# Dart unit tests for the error mapper and the app services
+flutter test
+
+# Deno tests for the Merkle tree and the anchor pipeline
+cd supabase/functions && deno test --allow-all
 ```
 
 ## 🤝 Contributing

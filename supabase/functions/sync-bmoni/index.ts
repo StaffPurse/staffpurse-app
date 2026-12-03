@@ -4,6 +4,11 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const JSON_HEADERS = { "Content-Type": "application/json" };
 const BMONI_BASE_URL = Deno.env.get("BMONI_BASE_URL") || "https://embedded-dev.bmoni.com/v1";
 const MAX_CARDS_PER_BUSINESS = 25;
+// Card assignments from a name match are off by default: attributing a card to
+// the wrong staff member would put someone else's spend on their record, so the
+// operator must opt in explicitly.
+const ALLOW_NAME_MATCH_ASSIGNMENT =
+  Deno.env.get("BMONI_ALLOW_NAME_MATCH_ASSIGNMENT") === "true";
 
 type SupabaseClient = ReturnType<typeof createClient>;
 
@@ -57,11 +62,12 @@ function json(body: unknown, status = 200): Response {
 }
 
 /**
- * The partner key is a project secret in production and a CI header when the
- * scheduled workflow runs, so a deploy alone can ingest as well as a cron job.
+ * The partner key must live on the function as a secret. The request header is
+ * no longer accepted: accepting it would let anyone who can hit the function
+ * substitute their own key, and the secret is the only trusted source.
  */
-function partnerKey(req: Request): string | null {
-  return Deno.env.get("BMONI_API_KEY") || req.headers.get("x-bmoni-key");
+function partnerKey(): string | null {
+  return Deno.env.get("BMONI_API_KEY") ?? null;
 }
 
 function unwrap(body: unknown): unknown {
@@ -238,12 +244,12 @@ serve(async (req) => {
     return json({ status: "error", message: "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set" }, 500);
   }
 
-  const apiKey = partnerKey(req);
+  const apiKey = partnerKey();
   if (!apiKey) {
     return json(
       {
         status: "error",
-        message: "BMONI_API_KEY is not set on this function and no x-bmoni-key header was sent",
+        message: "BMONI_API_KEY is not set on this function",
       },
       500,
     );
@@ -311,6 +317,15 @@ serve(async (req) => {
         if (!holder) {
           summary.cards_without_staff++;
           summary.skipped.push({ card: id, reason: "no cardholder name on the BMONI card" });
+          continue;
+        }
+
+        if (!ALLOW_NAME_MATCH_ASSIGNMENT) {
+          summary.cards_without_staff++;
+          summary.skipped.push({
+            card: id,
+            reason: `name-match assignment disabled (set BMONI_ALLOW_NAME_MATCH_ASSIGNMENT=true to enable); cardholder "${holder}"`,
+          });
           continue;
         }
 

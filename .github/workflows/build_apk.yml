@@ -38,10 +38,27 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      # Flutter's own output reduces a Gradle failure to a one line message, and
+      # there is no flutter flag that forwards --stacktrace. So the build runs
+      # normally first, and if it fails the same task is re-run through the
+      # wrapper with --stacktrace so the log carries the actual cause. The
+      # Gradle property in android/gradle.properties does the same for the
+      # Flutter invocation.
       - name: Build APK
-        run: flutter build apk --release --android-skip-build-dependency-validation
+        run: |
+          set +e
+          flutter build apk --release --android-skip-build-dependency-validation
+          status=$?
+          if [ "$status" -ne 0 ] && [ -f android/gradlew ]; then
+            echo "::group::Gradle stack trace"
+            chmod +x android/gradlew
+            (cd android && ./gradlew assembleRelease --stacktrace --no-daemon) || true
+            echo "::endgroup::"
+          fi
+          exit "$status"
 
       - name: Upload APK Artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: app-release-apk

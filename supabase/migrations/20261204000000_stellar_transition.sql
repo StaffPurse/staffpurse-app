@@ -5,6 +5,10 @@
 -- Add Stellar public key to business (owner's Stellar account)
 ALTER TABLE business ADD COLUMN IF NOT EXISTS owner_stellar_public_key TEXT;
 
+-- Make BMONI columns nullable for Stellar transition
+ALTER TABLE business ALTER COLUMN owner_bmoni_user_id DROP NOT NULL;
+ALTER TABLE business ALTER COLUMN owner_wallet_id DROP NOT NULL;
+
 -- Add Stellar public key to staff_member
 ALTER TABLE staff_member ADD COLUMN IF NOT EXISTS stellar_public_key TEXT;
 
@@ -22,8 +26,7 @@ ALTER TABLE card_assignment ALTER COLUMN bmoni_card_id DROP NOT NULL;
 
 -- Add unique constraint on stellar_transaction_hash
 CREATE UNIQUE INDEX IF NOT EXISTS idx_transaction_cache_stellar_hash
-    ON transaction_cache (stellar_transaction_hash)
-    WHERE stellar_transaction_hash IS NOT NULL;
+    ON transaction_cache (stellar_transaction_hash);
 
 -- Add index on stellar_public_key for sync lookups
 CREATE INDEX IF NOT EXISTS idx_staff_member_stellar_key

@@ -79,11 +79,31 @@ export async function readAnchoredRoot(batchDate: string): Promise<string | null
   }
 
   const retval = simulation.result.retval;
-  if (retval.switch().name !== "scvBytes") {
+  // Handle different SDK versions where retval may be a ScVal or a plain object
+  let switchName: string | null = null;
+  let bytes: number[] | null = null;
+  if (typeof retval?.switch === "function") {
+    switchName = retval.switch().name;
+    if (switchName === "scvBytes" && typeof retval.bytes === "function") {
+      bytes = Array.from(retval.bytes());
+    }
+  } else if (retval?._switch) {
+    switchName = retval._switch.name;
+    if (switchName === "scvBytes" && retval._value) {
+      bytes = Array.from(retval._value);
+    }
+  } else if (retval?.type) {
+    switchName = retval.type;
+    if (switchName === "scvBytes" && retval.value) {
+      bytes = Array.from(retval.value);
+    }
+  }
+
+  if (switchName !== "scvBytes" || !bytes) {
     return null;
   }
 
-  return Array.from(retval.bytes())
+  return bytes
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
 }

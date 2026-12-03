@@ -7,7 +7,7 @@ import 'package:staffpurse_app/services/user_facing_error.dart';
 void main() {
   group('userFacingError', () {
     test('maps a network failure to a connection message', () {
-      final message = userFacingError(SocketException('Connection refused'));
+      final message = userFacingError(const SocketException('Connection refused'));
 
       expect(message, contains('internet connection'));
     });

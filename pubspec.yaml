@@ -37,7 +37,6 @@ dependencies:
   flutter_riverpod: ^3.4.2
   supabase_flutter: ^2.17.2
   stellar_sdk: ^1.0.0
-  bmoni_embedded_wallets_cards: ^0.0.1
   shimmer: ^3.0.0
   http: ^1.6.0
   flutter_secure_storage: ^10.3.1

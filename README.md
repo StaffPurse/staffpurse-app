@@ -19,11 +19,11 @@
 
 ## 📖 Overview
 
-A spend control platform for Nigeria's informal micro-businesses allowing instant virtual card issuance. This repository houses the main Flutter mobile application (powered by BMONI) as well as the backend Edge Functions that aggregate and anchor daily spend proofs to the Stellar blockchain.
+A spend control platform for Nigeria's informal micro-businesses. This repository houses the main Flutter mobile application (powered by Stellar testnet accounts) as well as the backend Edge Functions that aggregate and anchor daily spend proofs to the Stellar blockchain.
 
 ## 🏗 Architecture
 
-The **Flutter client** keeps custody of the wallet key on the device: signing runs inside BMONI's embedded SDK (`bmoni_embedded_sdk`), which signs with EIP-191 over the device secure enclave, and this repository does not reimplement it. The backend uses **Supabase (PostgreSQL)** for off-chain record keeping, while **Deno Edge Functions** execute the daily cron job that hashes the day's records into a Merkle tree and submits its root to the Soroban RPC.
+The **Flutter client** generates and manages Stellar (Ed25519) keypairs for staff members; funding is handled via Friendbot on testnet. The backend uses **Supabase (PostgreSQL)** for off-chain record keeping, while **Deno Edge Functions** (`sync-stellar`) pull payments from Horizon into the database and `anchor-batch` hashes the day's records into a Merkle tree and submits its root to the Soroban RPC.
 
 ## 🚀 Quick Start
 

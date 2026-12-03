@@ -1,5 +1,5 @@
 name: staffpurse_app
-description: "Mobile spend control for Nigeria's informal micro-businesses: issue capped virtual cards to staff, freeze instantly, and see spend live. Built on BMONI."
+description: "Mobile spend control for Nigeria's informal micro-businesses: issue capped Stellar accounts to staff, freeze instantly, and see spend live. Built on Stellar."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -36,8 +36,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   flutter_riverpod: ^3.4.2
   supabase_flutter: ^2.17.2
-  bmoni_embedded_sdk: ^0.0.2
-  bkey_uikit: ^0.0.1
+  stellar_sdk: ^1.0.0
   bmoni_embedded_wallets_cards: ^0.0.1
   shimmer: ^3.0.0
   http: ^1.6.0

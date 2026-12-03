@@ -46,7 +46,7 @@ function hexToUint8Array(hex: string): Uint8Array {
 
 export interface AnchoredRecordFields {
   id: string;
-  bmoni_transaction_id: string;
+  transaction_id: string;
   amount_ngn: number | string;
   occurred_at: string;
 }
@@ -73,7 +73,7 @@ export function recordLeafPayload(record: AnchoredRecordFields): string {
 
   return [
     record.id,
-    record.bmoni_transaction_id,
+    record.transaction_id,
     amount.toFixed(2),
     occurredAt.toISOString(),
   ].join('|');

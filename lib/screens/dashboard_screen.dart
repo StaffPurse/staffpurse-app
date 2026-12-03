@@ -1,10 +1,10 @@
 // ignore_for_file: deprecated_member_use, unused_import, avoid_print, use_build_context_synchronously, unnecessary_brace_in_string_interps
 import 'fund_wallet_screen.dart';
-import '../services/bmoni_api.dart';
+import '../services/stellar_service.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:bkey_uikit/bkey_uikit.dart';
-import 'package:bmoni_embedded_wallets_cards/bmoni_embedded_wallets_cards.dart';
+// import 'package:bmoni_embedded_wallets_cards/bmoni_embedded_wallets_cards.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shimmer/shimmer.dart';
 import 'package:http/http.dart' as http;

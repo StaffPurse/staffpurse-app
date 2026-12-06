@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:stellar_sdk/stellar_sdk.dart';
+import 'package:stellar_flutter_sdk/stellar_flutter_sdk.dart';
 
 class StellarService {
   static const String horizonUrl = 'https://horizon-testnet.stellar.org';
@@ -49,13 +49,15 @@ class StellarService {
   }) async {
     final sourceKeyPair = KeyPair.fromSecretSeed(sourceSecret);
     final sourceAccount = await _loadAccount(sourceKeyPair.accountId);
-    final destination = KeyPair.fromPublicKey(destinationPublicKey);
 
     final transaction = TransactionBuilder(sourceAccount)
-        .addOperation(PaymentOperationBuilder(destination, Asset.native(), amount).build())
+        .addOperation(
+          PaymentOperationBuilder(destinationPublicKey, Asset.NATIVE, amount)
+              .build(),
+        )
         .build();
 
-    transaction.sign(sourceKeyPair, Network.testnet);
+    transaction.sign(sourceKeyPair, Network.TESTNET);
 
     final response = await http.post(
       Uri.parse('$horizonUrl/transactions'),
@@ -88,6 +90,7 @@ class StellarService {
     if (response.statusCode != 200) {
       throw Exception('Account not found: $accountId');
     }
-    return Account.fromJson(jsonDecode(response.body));
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    return Account.fromAccountId(accountId, BigInt.parse(data['sequence'] as String));
   }
 }

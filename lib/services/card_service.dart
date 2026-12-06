@@ -24,7 +24,6 @@ class CardService {
       // 2. Generate Stellar keypair
       final keypair = _stellar.generateKeypair();
       final publicKey = keypair.accountId;
-      final secretSeed = keypair.secretSeed;
 
       // 3. Fund via Friendbot (testnet)
       final funded = await _stellar.fundAccount(publicKey);
@@ -46,8 +45,10 @@ class CardService {
         'status': 'active',
       });
 
-      // NOTE: secretSeed must be stored securely by the caller (e.g. in device secure storage)
-      // It is NOT stored in the database for security reasons.
+      // NOTE: this method currently discards `keypair.secretSeed`, so the new
+      // account has no recoverable signing key. That is a known gap, not a
+      // decision: the seed must be handed back to the caller and put in device
+      // secure storage (and deliberately never in the database).
 
     } catch (e) {
       throw Exception('Failed to create staff account: $e');

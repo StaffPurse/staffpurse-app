@@ -5,6 +5,9 @@ on:
     types:
       - labeled
 
+permissions:
+  contents: read
+
 jobs:
   add:
     # Only issues that are actually part of a wave belong on the project board.

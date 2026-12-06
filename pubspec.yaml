@@ -19,7 +19,8 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 version: 1.0.0+1
 
 environment:
-  sdk: '>=3.1.0 <4.0.0'
+  # stellar_flutter_sdk requires Dart >= 3.8.0 (Flutter >= 3.32.0).
+  sdk: '>=3.8.0 <4.0.0'
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -36,7 +37,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   flutter_riverpod: ^3.4.2
   supabase_flutter: ^2.17.2
-  stellar_sdk: ^1.0.0
+  stellar_flutter_sdk: ^3.13.0
   shimmer: ^3.0.0
   http: ^1.6.0
   flutter_secure_storage: ^10.3.1
